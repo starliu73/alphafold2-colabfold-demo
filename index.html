@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AlphaFold2 · ColabFold 零部署预测 Demo</title>
+<style>
+  :root{
+    --bg:#080c17;
+    --bg2:#0d1424;
+    --card:#111a2e;
+    --card2:#0f1729;
+    --line:rgba(0,212,255,.16);
+    --cyan:#00d4ff;
+    --cyan-dim:rgba(0,212,255,.5);
+    --purple:#8b6cff;
+    --green:#26e0a1;
+    --text:#eaf2ff;
+    --muted:#8b9bb8;
+    --red:#ff5c6c;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.5;-webkit-font-smoothing:antialiased}
+  body{
+    background:
+      radial-gradient(900px 500px at 12% -8%,rgba(0,212,255,.10),transparent 60%),
+      radial-gradient(800px 500px at 92% 4%,rgba(139,108,255,.10),transparent 60%),
+      var(--bg);
+    min-height:100vh;padding:26px 30px 50px;
+  }
+  .wrap{max-width:1280px;margin:0 auto}
+
+  /* ---- header ---- */
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+  .eyebrow{font-size:12px;letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;font-weight:700;margin-bottom:8px}
+  h1{font-size:30px;font-weight:800;letter-spacing:-.5px}
+  h1 span{color:var(--cyan)}
+  .sub{color:var(--muted);font-size:13.5px;margin-top:8px;max-width:720px}
+  .badges{display:flex;gap:8px;flex-wrap:wrap}
+  .badge{font-size:11.5px;padding:6px 11px;border:1px solid var(--line);border-radius:20px;color:var(--cyan);
+    background:rgba(0,212,255,.06);font-weight:600;white-space:nowrap}
+  .badge.g{color:var(--green);border-color:rgba(38,224,161,.25);background:rgba(38,224,161,.06)}
+
+  /* ---- layout ---- */
+  .grid{display:grid;grid-template-columns:340px 1fr;gap:18px}
+  @media(max-width:980px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);
+    border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.28)}
+
+  .card h2{font-size:13px;letter-spacing:.1em;color:var(--muted);font-weight:700;text-transform:uppercase;
+    display:flex;align-items:center;gap:9px;margin-bottom:16px}
+  .card h2 b{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan)}
+
+  /* ---- sequence ---- */
+  .seqbox{font-family:"SF Mono",Consolas,monospace;font-size:11px;line-height:1.9;color:#a9c7e0;
+    background:#080e1c;border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:12px;
+    word-break:break-all;letter-spacing:.5px}
+  .seqbox em{color:var(--cyan);font-style:normal}
+  .meta-row{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:10px}
+  .meta-row b{color:var(--text);font-weight:700}
+
+  /* ---- pipeline ---- */
+  .pipeline{margin-top:18px;position:relative}
+  .step{position:relative;display:flex;gap:12px;padding:11px 0 11px 2px;opacity:.42;transition:.35s}
+  .step::before{content:"";position:absolute;left:13px;top:38px;bottom:-6px;width:1px;background:rgba(255,255,255,.08)}
+  .step:last-child::before{display:none}
+  .step.done,.step.active{opacity:1}
+  .dot{flex:0 0 27px;height:27px;border-radius:50%;border:1px solid rgba(255,255,255,.18);
+    display:grid;place-items:center;font-size:11px;color:var(--muted);font-weight:700;background:var(--card2);
+    position:relative;z-index:1;transition:.35s}
+  .step.active .dot{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 0 4px rgba(0,212,255,.10),0 0 18px rgba(0,212,255,.5)}
+  .step.done .dot{border-color:var(--green);color:#04120d;background:var(--green)}
+  .step.active .dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1px solid var(--cyan);
+    animation:pulse 1.4s infinite}
+  @keyframes pulse{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.35);opacity:0}}
+  .stxt{padding-top:2px}
+  .stxt .t{font-size:13px;font-weight:700}
+  .stxt .d{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .step.active .stxt .t{color:var(--cyan)}
+  .step.done .stxt .t{color:var(--green)}
+
+  /* ---- stage / 3d ---- */
+  .stage-card{padding:0;overflow:hidden}
+  .stage-head{display:flex;justify-content:space-between;align-items:center;padding:16px 20px 0;flex-wrap:wrap;gap:10px}
+  .stage-head h2{margin:0}
+  .ctrls{display:flex;gap:7px;flex-wrap:wrap}
+  .btn{font-size:11.5px;font-weight:700;padding:7px 12px;border-radius:8px;cursor:pointer;
+    border:1px solid var(--line);background:rgba(0,212,255,.06);color:var(--cyan);transition:.2s;
+    font-family:inherit}
+  .btn:hover{background:rgba(0,212,255,.16);transform:translateY(-1px)}
+  .btn.primary{background:var(--cyan);color:#04121b;border-color:var(--cyan);font-size:12.5px;padding:9px 16px}
+  .btn.primary:hover{box-shadow:0 0 22px rgba(0,212,255,.45)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  #cvWrap{position:relative;height:380px;margin:8px 12px 0;border-radius:12px;overflow:hidden;
+    background:radial-gradient(600px 300px at 50% 45%,rgba(0,212,255,.05),transparent 70%),#070d1a}
+  canvas{display:block;width:100%;height:100%;cursor:grab}
+  canvas:active{cursor:grabbing}
+  .hint{position:absolute;left:14px;bottom:12px;font-size:11px;color:var(--muted);
+    background:rgba(7,13,26,.7);padding:4px 9px;border-radius:6px}
+  .legend{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--muted)}
+  .lg-bar{width:120px;height:7px;border-radius:4px;
+    background:linear-gradient(90deg,#e53935,#fb8c00,#fdd835,#00e5ff,#2979ff)}
+
+  /* ---- progress ---- */
+  .progress{margin:14px 20px 18px}
+  .pbar{height:5px;border-radius:4px;background:rgba(255,255,255,.07);overflow:hidden}
+  .pfill{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--purple),var(--cyan));
+    box-shadow:0 0 12px var(--cyan);transition:width .35s ease}
+  .ptext{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:8px}
+  .ptext b{color:var(--cyan);font-family:Consolas,monospace}
+
+  /* ---- results ---- */
+  .results{margin-top:18px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px}
+  @media(max-width:980px){.results{grid-template-columns:1fr}}
+  .kpi{display:flex;align-items:baseline;gap:8px;margin:2px 0 12px}
+  .kpi .v{font-size:34px;font-weight:800;letter-spacing:-1px;font-family:Consolas,monospace}
+  .kpi .v.c{color:var(--cyan)} .kpi .v.g{color:var(--green)} .kpi .v.p{color:var(--purple)}
+  .kpi .u{font-size:12px;color:var(--muted)}
+  .cap{font-size:11.5px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:2px}
+  th{text-align:left;color:var(--muted);font-weight:600;padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.08)}
+  td{padding:5px 4px;border-bottom:1px solid rgba(255,255,255,.045);font-family:Consolas,monospace}
+  tr:first-child td{color:var(--cyan)}
+  .rank{display:inline-block;font-size:10px;padding:1px 6px;border-radius:5px;background:rgba(0,212,255,.12);color:var(--cyan)}
+  #curve{width:100%;height:96px;display:block;margin-top:6px}
+  .curvelab{display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-top:2px}
+
+  footer{margin-top:20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;
+    font-size:11.5px;color:var(--muted)}
+  .note{max-width:760px}
+  .note b{color:var(--text)}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  a.btn{text-decoration:none;display:inline-flex;align-items:center}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--cyan);color:#04121b;
+    font-size:12.5px;font-weight:700;padding:10px 18px;border-radius:9px;opacity:0;pointer-events:none;transition:.3s;z-index:9}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <div class="eyebrow">Protein Structure Prediction · Interactive Demo</div>
+      <h1>AlphaFold2 <span>/</span> ColabFold 零部署预测</h1>
+      <div class="sub">从一条氨基酸序列，到一个有置信度的三维结构。下面把 ColabFold 在 Colab 里干的活，完整演一遍——单文件、无依赖、双击即开。</div>
+    </div>
+    <div class="badges">
+      <span class="badge g">● 结构 = RCSB 1UBI 真实坐标</span>
+      <span class="badge">零部署 · 纯本地</span>
+      <span class="badge">76 aa · 人泛素</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div>
+      <div class="card">
+        <h2><b></b>输入 · FASTA</h2>
+        <div class="seqbox" id="seqbox"></div>
+        <div class="meta-row"><span>序列长度 <b>76 aa</b></span><span>类型 <b>单链 monomer</b></span></div>
+        <div class="meta-row"><span>模型 <b>alphafold2_ptm</b></span><span>recyle <b>3</b></span></div>
+      </div>
+
+      <div class="card">
+        <h2><b></b>预测流水线</h2>
+        <div class="pipeline" id="pipeline"></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card stage-card">
+      <div class="stage-head">
+        <h2><b></b>3D 结构 · 按 pLDDT 上色</h2>
+        <div class="ctrls">
+          <div class="legend"><span>低</span><div class="lg-bar"></div><span>高</span></div>
+          <button class="btn" id="btnSpin">⏸ 暂停旋转</button>
+          <button class="btn" id="btnReset">↺ 重置视角</button>
+        </div>
+      </div>
+      <div id="cvWrap">
+        <canvas id="cv"></canvas>
+        <div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+      </div>
+      <div class="progress">
+        <div class="pbar"><div class="pfill" id="pfill"></div></div>
+        <div class="ptext"><span id="pstage">等待运行</span><b id="ppct">0%</b></div>
+      </div>
+      <div style="padding:0 20px 20px;display:flex;gap:9px;flex-wrap:wrap;align-items:center">
+        <button class="btn primary" id="btnRun">▶ 开始预测</button>
+        <span class="cap">演示约 8 秒跑完全流程；真实 Colab 运行约 5–15 分钟。</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div class="results">
+    <div class="card">
+      <h2><b></b>整体置信度 · Rank 001</h2>
+      <div class="kpi"><div class="v c" id="kPlddt">--</div><div class="u">平均 pLDDT / 100</div></div>
+      <div class="kpi"><div class="v g" id="kPtm">--</div><div class="u">pTM / 1　整体折叠可信度</div></div>
+      <div class="cap">pLDDT &gt;90 极高 · 70–90 可信 · 50–70 低 · &lt;50 多无序<br>pTM &gt;0.5 通常认为整体折叠可信。</div>
+    </div>
+
+    <div class="card">
+      <h2><b></b>5 个模型 · 自动排名</h2>
+      <table>
+        <thead><tr><th>排名</th><th>模型</th><th>pLDDT</th><th>pTM</th></tr></thead>
+        <tbody id="rankBody"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2><b></b>逐残基置信度 · pLDDT</h2>
+      <canvas id="curve"></canvas>
+      <div class="curvelab"><span>残基 1</span><span>残基 76</span></div>
+      <div class="cap" style="margin-top:6px">核心区高置信、两端柔性区偏低——典型稳定小蛋白的分布。</div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="note">
+      <b>说明：</b>三维坐标取自 RCSB 蛋白库 1UBI（人泛素实验结构的 Cα 原子），是真实数据；pLDDT / pTM 数值为演示用示意值，用于还原 ColabFold 的输出样式与解读方式。要得到你自己序列的真实预测结果，请用右侧按钮到 Colab 免费 GPU 上实际运行。
+    </div>
+    <div class="actions">
+      <button class="btn" id="btnCopy">复制 FASTA 序列</button>
+      <a class="btn primary" href="colab.research.google.com/github/sokrypton/ColabFold/blob/main/AlphaFold2.ipynb" target="_blank" rel="noopener">在 Colab 真跑 →</a>
+    </div>
+  </footer>
+</div>
+
+<div class="toast" id="toast">已复制 FASTA 序列</div>
+
+<script>
+/* ============ 真实数据：1UBI 人泛素 Cα 坐标 (76 残基) ============ */
+const COORDS = [
+[26.381,25.361,2.894],[26.865,28.934,3.898],[26.337,30.097,7.481],[26.738,33.375,9.262],
+[28.694,33.964,12.448],[27.688,37.185,14.195],[30.228,38.648,16.668],[29.675,41.141,19.477],
+[31.412,43.923,17.538],[28.926,44.064,14.710],[31.073,42.002,12.385],[29.551,39.049,10.637],
+[31.691,36.312,9.257],[30.599,33.927,6.546],[31.574,30.268,6.659],[31.260,27.362,4.332],
+[30.253,24.247,6.217],[28.491,20.905,6.022],[25.827,19.832,8.486],[28.083,16.845,9.162],
+[30.742,19.106,10.536],[31.429,19.080,14.193],[31.309,22.163,16.418],[35.016,21.659,17.115],
+[35.650,21.912,13.347],[33.588,25.077,12.998],[35.603,26.695,15.743],[38.776,25.755,13.871],
+[37.419,27.377,10.758],[36.734,30.553,12.667],[40.243,30.512,14.064],[41.628,29.992,10.683],
+[39.753,32.958,9.297],[39.606,35.502,12.148],[42.389,34.276,14.387],[40.166,33.697,17.447],
+[41.409,30.762,19.523],[38.759,28.075,19.865],[39.029,28.011,23.651],[37.748,31.621,23.714],
+[34.788,30.730,21.464],[31.247,30.297,22.713],[28.748,29.558,19.917],[25.047,30.216,20.403],
+[22.139,29.068,18.249],[18.464,29.066,19.098],[19.249,29.873,22.740],[21.606,26.914,22.987],
+[25.299,26.807,23.661],[26.835,24.541,21.052],[28.939,21.563,22.245],[32.278,20.694,20.511],
+[31.512,17.006,19.955],[28.153,17.556,18.304],[27.542,18.258,14.643],[25.596,21.096,13.071],
+[22.923,18.586,12.051],[22.354,17.631,15.704],[21.117,21.151,16.225],[19.105,21.318,13.019],
+[21.226,24.198,11.711],[20.070,24.848,8.104],[21.577,26.821,5.238],[21.885,30.597,5.817],
+[21.541,30.274,9.573],[23.162,32.730,11.929],[25.264,31.638,14.903],[26.193,34.002,17.667],
+[29.800,34.225,18.782],[30.510,35.255,22.331],[34.069,35.539,23.550],[35.263,34.138,26.768],
+[38.637,35.489,27.701],[40.874,33.802,30.253],[41.846,36.550,32.686],[40.374,39.813,33.944]
+];
+const SEQ = "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG";
+
+/* ============ 示意 pLDDT：核心高、两端低 ============ */
+function makePLDDT(){
+  const a=[];
+  for(let i=0;i<76;i++){
+    const n=i+1;
+    let base;
+    if(n<=3) base=58+n*6;
+    else if(n>=73) base=92-(n-72)*7;
+    else base=92;
+    const wobble = 3.2*Math.sin(n*0.55)+1.8*Math.sin(n*1.7);
+    if(n>=4&&n<=72) base += (n%17<3?-4:0);
+    a.push(Math.max(42,Math.min(97,base+wobble)));
+  }
+  return a;
+}
+const PLDDT = makePLDDT();
+const MEAN_PLDDT = PLDDT.reduce((s,v)=>s+v,0)/PLDDT.length;
+
+/* ============ 颜色：roygb 梯度（与 notebook 一致） ============ */
+const STOPS=[[50,[229,57,53]],[62,[251,140,0]],[72,[253,216,53]],[82,[0,229,255]],[92,[41,121,255]]];
+function lddtRGB(v){
+  if(v<=STOPS[0][0]) return STOPS[0][1];
+  for(let i=0;i<STOPS.length-1;i++){
+    const [a,ca]=STOPS[i],[b,cb]=STOPS[i+1];
+    if(v<=b){const t=(v-a)/(b-a);return ca.map((c,j)=>Math.round(c+(cb[j]-c)*t));}
+  }
+  return STOPS[STOPS.length-1][1];
+}
+const rgb=(c,al)=>`rgba(${c[0]},${c[1]},${c[2]},${al===undefined?1:al})`;
+
+/* ============ 序列盒子 ============ */
+(function(){
+  const el=document.getElementById('seqbox');
+  const chunks=SEQ.match(/.{1,38}/g);
+  el.innerHTML=chunks.map((c,i)=>`<em>${String(i*38+1).padStart(2,'0')}</em>  ${c}`).join('<br>');
+})();
+
+/* ============ 流水线步骤 ============ */
+const STEPS=[
+  {t:"输入序列 · FASTA",d:"76 aa，人泛素 (P62988 同缘)"},
+  {t:"MMseqs2 · 生成 MSA",d:"公共服务器检索同源序列 → a3m"},
+  {t:"Evoformer · 48 blocks",d:"5 个模型并行，MSA + pair 表征"},
+  {t:"Structure Module · 3 recycles",d:"迭代精修三维坐标"},
+  {t:"排序 · pLDDT / pTM",d:"5 模型排名，输出最佳结构"}
+];
+const plEl=document.getElementById('pipeline');
+plEl.innerHTML=STEPS.map((s,i)=>`<div class="step" id="step${i}">
+  <div class="dot">${i+1}</div>
+  <div class="stxt"><div class="t">${s.t}</div><div class="d">${s.d}</div></div>
+</div>`).join('');
+
+/* ============ 3D 渲染 ============ */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let W=0,H=0,DPR=Math.min(window.devicePixelRatio||1,2);
+function resize(){
+  const r=cv.parentElement.getBoundingClientRect();
+  W=r.width; H=r.height;
+  cv.width=W*DPR; cv.height=H*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+window.addEventListener('resize',()=>{resize();drawCurve();});
+
+// 坐标居中归一化
+const center=[0,1,2].map(k=>COORDS.reduce((s,p)=>s+p[k],0)/COORDS.length);
+let maxR=0;
+const PTS=COORDS.map(p=>{const q=[p[0]-center[0],p[1]-center[1],p[2]-center[2]];
+  maxR=Math.max(maxR,Math.hypot(...q));return q;}).map(q=>q.map(v=>v/maxR));
+
+let yaw=-0.55,pitch=-0.22,zoom=1,spin=true,grow=0,drawn=0;
+function project(p){
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  let [x,y,z]=p;
+  let x1=x*cy - z*sy, z1=x*sy + z*cy;
+  let y1=y*cp - z1*sp, z2=y*sp + z1*cp;
+  const f=2.6/(2.6-z2*0.55);
+  const s=Math.min(W,H)*0.40*zoom*f;
+  return [W/2 + x1*s, H/2 - y1*s, z2];
+}
+function drawStructure(){
+  ctx.clearRect(0,0,W,H);
+  const n=Math.max(1,Math.floor(grow));
+  // 深度排序的段
+  const segs=[];
+  for(let i=0;i<n-1;i++){
+    const a=project(PTS[i]),b=project(PTS[i+1]);
+    segs.push({a,b,z:(a[2]+b[2])/2,c:lddtRGB((PLDDT[i]+PLDDT[i+1])/2),i});
+  }
+  segs.sort((u,v)=>u.z-v.z);
+  // 外层暗描边
+  for(const s of segs){
+    ctx.beginPath();ctx.moveTo(s.a[0],s.a[1]);ctx.lineTo(s.b[0],s.b[1]);
+    ctx.strokeStyle='rgba(3,8,18,.85)';ctx.lineWidth=9.2;ctx.lineCap='round';ctx.stroke();
+  }
+  // 主链渐变色
+  for(const s of segs){
+    const lc=1-Math.min(.45,s.z*0.3);
+    ctx.beginPath();ctx.moveTo(s.a[0],s.a[1]);ctx.lineTo(s.b[0],s.b[1]);
+    ctx.strokeStyle=rgb(s.c,lc);ctx.lineWidth=6.4;ctx.lineCap='round';ctx.stroke();
+  }
+  // Cα 小点
+  for(let i=0;i<n;i+=3){
+    const p=project(PTS[i]);
+    ctx.beginPath();ctx.arc(p[0],p[1],1.7,0,7);
+    ctx.fillStyle='rgba(255,255,255,.55)';ctx.fill();
+  }
+  // 末端标记
+  if(n>=76){
+    [[0,'N'],[75,'C']].forEach(([i,lab])=>{
+      const p=project(PTS[i]);
+      ctx.beginPath();ctx.arc(p[0],p[1],9,0,7);
+      ctx.fillStyle='rgba(0,212,255,.18)';ctx.fill();
+      ctx.strokeStyle='rgba(0,212,255,.7)';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='#00d4ff';ctx.font='bold 10px Consolas';ctx.textAlign='center';
+      ctx.fillText(lab,p[0],p[1]+3.5);
+    });
+  }
+}
+
+/* ============ pLDDT 曲线 ============ */
+const cvc=document.getElementById('curve'),cc=cvc.getContext('2d');
+let curveProgress=0;
+function drawCurve(){
+  const r=cvc.getBoundingClientRect();
+  cvc.width=r.width*DPR;cvc.height=r.height*DPR;
+  cc.setTransform(DPR,0,0,DPR,0,0);
+  const w=r.width,h=r.height;
+  cc.clearRect(0,0,w,h);
+  // 阈值带
+  const yOf=v=>h-8-(v-30)/70*(h-14);
+  [[90,'rgba(41,121,255,.10)'],[70,'rgba(253,216,53,.08)']].forEach(([v,c])=>{
+    cc.fillStyle=c;cc.fillRect(0,yOf(v),w,h-yOf(v));
+  });
+  cc.setLineDash([3,4]);cc.lineWidth=1;
+  [[90,'rgba(41,121,255,.5)'],[70,'rgba(253,216,53,.4)'],[50,'rgba(229,57,53,.4)']].forEach(([v,c])=>{
+    cc.strokeStyle=c;cc.beginPath();cc.moveTo(0,yOf(v));cc.lineTo(w,yOf(v));cc.stroke();
+  });
+  cc.setLineDash([]);
+  const upto=Math.floor(curveProgress*76);
+  cc.beginPath();
+  for(let i=0;i<upto;i++){
+    const x=i/75*w,y=yOf(PLDDT[i]);
+    i?cc.lineTo(x,y):cc.moveTo(x,y);
+  }
+  cc.strokeStyle='#00d4ff';cc.lineWidth=1.8;cc.lineJoin='round';cc.stroke();
+}
+
+/* ============ 排名表（先准备好数据） ============ */
+const MODELS=[
+  {name:"model_1_seed_000",plddt:MEAN_PLDDT,ptm:0.86},
+  {name:"model_2_seed_000",plddt:MEAN_PLDDT-1.7,ptm:0.83},
+  {name:"model_3_seed_000",plddt:MEAN_PLDDT-2.9,ptm:0.81},
+  {name:"model_4_seed_000",plddt:MEAN_PLDDT-4.2,ptm:0.78},
+  {name:"model_5_seed_000",plddt:MEAN_PLDDT-5.6,ptm:0.75}
+];
+function fillTable(){
+  document.getElementById('rankBody').innerHTML=MODELS.map((m,i)=>
+    `<tr><td><span class="rank">${String(i+1).padStart(3,'0')}</span></td>
+     <td>${m.name.replace('model_','m')}</td>
+     <td>${m.plddt.toFixed(1)}</td><td>${m.ptm.toFixed(2)}</td></tr>`).join('');
+}
+
+/* ============ 动画主循环 ============ */
+let running=false,finished=false,startT=0,phase=-1;
+const DUR=8200;
+const PHASE_END=[1000,2300,4200,6100,7600];
+function setPhase(p){
+  phase=p;
+  STEPS.forEach((_,i)=>{
+    const el=document.getElementById('step'+i);
+    el.className='step '+(i<p?'done':(i===p?'active':''));
+    el.querySelector('.dot').textContent=i<p?'✓':i+1;
+  });
+  const names=['输入序列','MMseqs2 MSA','Evoformer','Structure Module','排序输出','完成'];
+  document.getElementById('pstage').textContent=names[Math.min(p,5)];
+}
+function tick(ts){
+  if(!startT)startT=ts;
+  const el=ts-startT;
+  if(running){
+    const ratio=Math.min(1,el/DUR);
+    document.getElementById('pfill').style.width=(ratio*100).toFixed(0)+'%';
+    document.getElementById('ppct').textContent=(ratio*100).toFixed(0)+'%';
+    let p=0;PHASE_END.forEach((e,i)=>{if(el>=e)p=i+1;});
+    if(p!==phase&&p<5)setPhase(p);
+    grow=ratio*76;drawn=ratio;
+    curveProgress=Math.max(0,(el-5800)/(7600-5800));
+    drawStructure();drawCurve();
+    if(ratio>=1){
+      running=false;finished=true;
+      grow=76;curveProgress=1;setPhase(5);
+      document.getElementById('pstage').textContent='✓ 预测完成 · Rank 001 已选出';
+      document.getElementById('btnRun').disabled=false;
+      document.getElementById('btnRun').textContent='↻ 再跑一次';
+      document.getElementById('kPlddt').textContent=MEAN_PLDDT.toFixed(1);
+      document.getElementById('kPtm').textContent='0.86';
+      fillTable();
+      drawStructure();drawCurve();
+    }
+  }
+  if(spin && !running){yaw+=0.0035;drawStructure();}
+  requestAnimationFrame(tick);
+}
+function runDemo(){
+  startT=0;running=true;finished=false;phase=-1;grow=0;curveProgress=0;
+  document.getElementById('pfill').style.width='0%';
+  document.getElementById('ppct').textContent='0%';
+  document.getElementById('kPlddt').textContent='--';
+  document.getElementById('kPtm').textContent='--';
+  document.getElementById('rankBody').innerHTML='';
+  document.getElementById('btnRun').disabled=true;
+  document.getElementById('btnRun').textContent='运行中…';
+  setPhase(0);
+}
+
+/* ============ 交互 ============ */
+document.getElementById('btnRun').onclick=runDemo;
+document.getElementById('btnSpin').onclick=e=>{
+  spin=!spin;e.target.textContent=spin?'⏸ 暂停旋转':'▶ 继续旋转';
+};
+document.getElementById('btnReset').onclick=()=>{yaw=-0.55;pitch=-0.22;zoom=1;drawStructure();};
+let drag=false,lx=0,ly=0;
+cv.addEventListener('mousedown',e=>{drag=true;lx=e.clientX;ly=e.clientY;});
+window.addEventListener('mouseup',()=>drag=false);
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  yaw+=(e.clientX-lx)*0.008;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-ly)*0.008));
+  lx=e.clientX;ly=e.clientY;drawStructure();
+});
+cv.addEventListener('dblclick',()=>{yaw=-0.55;pitch=-0.22;zoom=1;drawStructure();});
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.5,Math.min(2.2,zoom*(e.deltaY>0?.93:1.07)));drawStructure();},{passive:false});
+document.getElementById('btnCopy').onclick=async()=>{
+  const fa=`>ubiquitin_demo\n${SEQ}\n`;
+  try{await navigator.clipboard.writeText(fa);}catch(e){}
+  const t=document.getElementById('toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1900);
+};
+
+resize();drawStructure();drawCurve();
+requestAnimationFrame(tick);
+// 打开即自动播一遍，让用户立刻看到效果
+setTimeout(runDemo,650);
+</script>
+</body>
+</html>
